@@ -1,12 +1,12 @@
-# Modul Week 13: Cloud Object Storage (Cloudflare R2) & Content Delivery Network (CDN)
+# 📦 Modul Week 13: Cloud Object Storage (Cloudflare R2) & Content Delivery Network (CDN)
 
-## Capaian Pembelajaran (Sub-CPMK 7.1.13)
+## 📌 Capaian Pembelajaran (Sub-CPMK 7.1.13)
 
 Mahasiswa mampu memahami arsitektur **Cloud Object Storage** dan **Content Delivery Network (CDN)**, membedakan karakteristik *object storage* dengan penyimpanan lokal/server, mengonfigurasi *bucket* dan kebijakan akses publik pada **Cloudflare R2**, mengunggah objek menggunakan kredensial S3 via **AWS CLI**, serta menganalisis distribusi aset dan *caching* melalui jaringan global Cloudflare.
 
 ---
 
-## Daftar Isi
+## 📑 Daftar Isi
 
 1. [Prasyarat Perangkat & Sistem](https://www.google.com/search?q=%23-prasyarat-perangkat--sistem)
 2. [Landasan Teori](https://www.google.com/search?q=%23-landasan-teori)
@@ -16,7 +16,7 @@ Mahasiswa mampu memahami arsitektur **Cloud Object Storage** dan **Content Deliv
 
 ---
 
-## Prasyarat Perangkat & Sistem
+## 🛠️ Prasyarat Perangkat & Sistem
 
 Sebelum memulai praktikum:
 
@@ -24,11 +24,11 @@ Sebelum memulai praktikum:
 * Memiliki peramban (*browser*) modern, terminal/CLI, dan koneksi internet aktif.
 * Memiliki akun gratis di **Cloudflare** (`[https://dash.cloudflare.com](https://dash.cloudflare.com)`).
 * Terpasang **AWS CLI** (`aws --version`) di komputer/terminal lokal untuk berlatih perintah standar S3 (*S3-compatible CLI*) terhadap *endpoint* Cloudflare R2.
-* *(Catatan teknis Cloudflare R2: pada dasbor Cloudflare, aktivasi R2 terkadang meminta metode pembayaran untuk verifikasi kuota berbayar jika melewati batas gratis, namun Free Tier R2 menyediakan kuota penyimpanan bulanan dan **tanpa biaya egress/pengiriman data keluar**—yang sangat relevan dibahas sebagai keunggulan arsitektur cloud).*
+* *(Catatan teknis Cloudflare R2: pada dasbor Cloudflare, aktivasi R2 terkadang meminta metode pembayaran untuk verifikasi kuota berbayar jika melewati batas gratis, namun Free Tier R2 menyediakan kuota penyimpanan bulanan dan **tanpa biaya egress/pengiriman data keluar**).*
 
 ---
 
-## Landasan Teori
+## 📚 Landasan Teori
 
 ### 1. Kenapa Aplikasi Web Membutuhkan Cloud Object Storage?
 
@@ -66,7 +66,7 @@ Pada *deployment* awal atau praktikum lokal (seperti LEMP atau Docker *volume*),
 
 ---
 
-## Langkah-Langkah Praktikum (Hands-On)
+## 🧪 Langkah-Langkah Praktikum (Hands-On)
 
 ### Bagian 1: Mengaktifkan Cloudflare R2 & Membuat Bucket
 
@@ -122,9 +122,26 @@ Pada *deployment* awal atau praktikum lokal (seperti LEMP atau Docker *volume*),
 
 ---
 
-### Bagian 4: Mengunggah Berkas Menggunakan AWS CLI (`aws s3`)
+### Bagian 4: Inspeksi Respons HTTP & Perilaku Cache/Edge
 
-Karena Cloudflare R2 kompatibel dengan protokol S3, mahasiswa dapat berlatih menggunakan perintah **AWS CLI** untuk mengunggah dan memeriksa isi *bucket* langsung dari terminal.
+1. Saat berkas/gambar terbuka di *browser*, tekan **`F12`** untuk membuka **Developer Tools**, lalu pindah ke tab **Network**.
+2. Muat ulang halaman (`Ctrl + R` atau `F5`).
+3. Klik permintaan berkas pada daftar *Network*, lalu periksa bagian **Response Headers**.
+4. Catat informasi penting dari *header* respons:
+* **`content-type`**: memastikan tipe MIME berkas terbaca benar (misalnya `image/png` atau `image/jpeg`).
+* **`etag` / `last-modified**`: penanda versi/perubahan objek untuk validasi *cache*.
+* **Header Cloudflare / *caching*** (seperti `cf-ray`, `cache-control`, atau `cf-cache-status` jika melalui *custom domain*/zona Cloudflare): menunjukkan permintaan melewati infrastruktur jaringan Cloudflare.
+
+
+5. Bandingkan waktu *load* (*Timing* / *Transferred* / *Size*) pada pemuatan pertama dan pemuatan ulang berikutnya.
+
+---
+
+### Bagian 5: Mengunggah Berkas Menggunakan API Token (S3 CLI / Script)
+
+Token yang dibuat pada Bagian 3 berfungsi sebagai kredensial autentikasi agar aplikasi, *script*, atau *command-line tool* bisa berkomunikasi langsung dengan *bucket* R2 tanpa *login* ke dasbor web.
+
+#### A. Menggunakan AWS CLI (`aws s3`)
 
 1. Konfigurasikan profil khusus bernama `r2-lab` pada **AWS CLI**:
 ```bash
@@ -160,24 +177,42 @@ aws s3 ls s3://cloud-lab-assets-[nim]/ \
 
 4. Jika akses publik *R2.dev* sudah aktif pada *bucket* tersebut, berkas juga dapat diakses lewat *browser* di `https://<id-bucket>.r2.dev/catatan-lab.txt` atau diunduh kembali via CLI dengan `aws s3 cp s3://... ./hasil-unduh.txt --endpoint-url ... --profile r2-lab`.
 
+#### B. Contoh Singkat via Script (PHP)
+
+Untuk kebutuhan aplikasi web/backend, kredensial yang sama juga dapat dipakai melalui SDK S3 (misalnya `aws/aws-sdk-php`):
+
+```php
+<?php
+require 'vendor/autoload.php';
+
+use Aws\S3\S3Client;
+
+$s3 = new S3Client([
+    'version'                 => 'latest',
+    'region'                  => 'auto',
+    'endpoint'                => 'https://<ACCOUNT_ID>.r2.cloudflarestorage.com',
+    'use_path_style_endpoint' => true,
+    'credentials'             => [
+        'key'    => getenv('R2_ACCESS_KEY_ID'),
+        'secret' => getenv('R2_SECRET_ACCESS_KEY'),
+    ],
+]);
+
+$result = $s3->putObject([
+    'Bucket' => 'cloud-lab-assets-230101',
+    'Key'    => 'uploads/halo-r2.txt',
+    'Body'   => 'Berhasil upload ke Cloudflare R2 via S3 API!',
+]);
+
+echo "Object uploaded: " . $result['@metadata']['effectiveUri'] . PHP_EOL;
+
+```
+
+*(Simpan *key* di environment variable atau `.env`, jangan tulis langsung ke kode sumber).*
+
 ---
 
-### Bagian 5: Inspeksi Respons HTTP & Perilaku Cache/Edge
-
-1. Saat berkas/gambar terbuka di *browser*, tekan **`F12`** untuk membuka **Developer Tools**, lalu pindah ke tab **Network**.
-2. Muat ulang halaman (`Ctrl + R` atau `F5`).
-3. Klik permintaan berkas pada daftar *Network*, lalu periksa bagian **Response Headers**.
-4. Catat informasi penting dari *header* respons:
-* **`content-type`**: memastikan tipe MIME berkas terbaca benar (misalnya `image/png` atau `text/plain`).
-* **`etag` / `last-modified**`: penanda versi/perubahan objek untuk validasi *cache*.
-* **Header Cloudflare / *caching*** (seperti `cf-ray`, `cache-control`, atau `cf-cache-status` jika melalui *custom domain*/zona Cloudflare): menunjukkan permintaan melewati infrastruktur jaringan Cloudflare.
-
-
-5. Bandingkan waktu *load* (*Timing* / *Transferred* / *Size*) pada pemuatan pertama dan pemuatan ulang berikutnya.
-
----
-
-## Tugas & Evaluasi Mandiri
+## 🎯 Tugas & Evaluasi Mandiri
 
 1. **Skenario Praktikum Mandiri:**
 * Buat *bucket* kedua di Cloudflare R2 dengan nama **`tugas-media-[nim]`**.
@@ -199,9 +234,11 @@ aws s3 ls s3://cloud-lab-assets-[nim]/ \
 
 * Simpan berkas laporan dengan format: **`Week13_[NIM]_[NamaMahasiswa].pdf`**.
 
+
+
 ---
 
-## Panduan Troubleshooting (Solusi Kendala)
+## 🚨 Panduan Troubleshooting (Solusi Kendala)
 
 | Masalah / Pesan Error | Kemungkinan Penyebab | Solusi Pengatasan |
 | --- | --- | --- |
@@ -210,5 +247,44 @@ aws s3 ls s3://cloud-lab-assets-[nim]/ \
 | **Gambar/berkas tidak muncul lewat URL `r2.dev**` | Akses publik *R2.dev subdomain* belum diaktifkan pada *bucket* tersebut. | Masuk ke *bucket* -> **Settings** -> **Public access** (**R2.dev subdomain**) dan aktifkan akses publiknya. |
 | **Gagal membuat *bucket* karena nama sudah dipakai** | Nama *bucket* R2 bersifat unik dalam lingkup akun/sistem atau tidak memenuhi aturan penamaan. | Gunakan nama unik dengan akhiran NIM/kode kelas, huruf kecil, angka, dan tanda hubung (`-`), tanpa spasi atau garis bawah berlebih. |
 | **Lupa menyalin *Secret Access Key* setelah token dibuat** | Demi keamanan, *secret key* tidak ditampilkan ulang setelah halaman ditutup. | Cabut token lama pada menu **Manage API Tokens**, lalu buat token baru dan simpan kredensialnya segera. |
+
+
+
+--- 
+
+## alternative: Supabase Storage
+
+#### Bagian 1: Buat Project di Supabase
+
+1. Masuk ke `[https://supabase.com](https://supabase.com)` dan *login* menggunakan akun **GitHub**.
+2. Klik **New Project**, lalu isi:
+* **Name:** `cloud-storage-lab`
+* **Database Password:** Buat *password* bebas dan simpan.
+* **Region:** Pilih **`Southeast Asia (Singapore)`** (paling dekat untuk latensi rendah).
+
+
+3. Klik **Create new project** dan tunggu sampai status proyek aktif.
+
+#### Bagian 2: Buat Bucket & Aktifkan Akses Publik
+
+1. Pada menu sisi kiri dasbor proyek, buka **Storage**.
+2. Klik **New bucket**:
+* **Bucket name:** `cloud-lab-assets-[nim]` (huruf kecil, angka, tanda hubung `-`).
+* Aktifkan opsi **Public bucket** agar berkas di dalamnya bisa diakses lewat URL publik tanpa *login*.
+* Klik **Save**.
+
+
+3. Masuk ke *bucket* tersebut, klik **Upload files**, lalu unggah 1 berkas gambar (misalnya `poster-lab.png`).
+4. Klik berkas yang sudah diunggah, salin **Public URL**-nya, lalu buka di tab *browser* baru untuk memastikan gambar tampil.
+
+#### Bagian 3: Inspeksi Respons HTTP & Cache/CDN
+
+1. Saat gambar terbuka di *browser*, tekan **`F12`** -> buka tab **Network** -> *refresh* halaman (`Ctrl + R` / `F5`).
+2. Klik permintaan berkas gambar, lalu cek **Response Headers** (perhatikan header seperti `content-type`, `cache-control`, `etag`, atau header *edge/CDN* seperti `cf-cache-status` / `cf-ray` jika melewati jaringan Cloudflare).
+3. Bandingkan waktu muat pada pemuatan pertama dan pemuatan ulang berikutnya.
+
+#### Bagian 4: Akses via API / Script (Alternatif Selain Upload Manual)
+
+Karena Supabase Storage memakai REST/S3 endpoint proyek (bukan *setup* R2 yang minta kartu kredit), mahasiswa bisa melihat cara akses terprogram lewat **Service/Anon Key** atau *endpoint* S3 pada menu **Storage -> Settings** di dasbor proyek Supabase (atau cukup uji unggah/baca lewat dasbor dan cek URL publiknya jika waktu kelas terbatas).
 
 ---
